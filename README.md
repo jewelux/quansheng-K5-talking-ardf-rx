@@ -2,6 +2,12 @@
 
 Accessible receive-only fox hunting firmware for Quansheng UV-K5 radios — now supporting **both V1 and V3** hardware generations.
 
+## About this project
+
+A hobby project by a radio amateur, for radio amateurs – open source and non-commercial. There is no support, no warranty and no after-sales service.
+
+If you have a question, you are welcome to write to me. I answer as a fellow ham, when I can – not as a service.
+
 ## Overview
 
 This repository is for a blind-friendly "talking peiler" direction finder:

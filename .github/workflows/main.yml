@@ -21,7 +21,7 @@ jobs:
         run:  pacman -Syyu python-crcmod --noconfirm      
 
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         
       - name: safe.directory
         run:  git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -33,7 +33,7 @@ jobs:
         run:  arm-none-eabi-size firmware_uvk5_v1
 
       - name: 'Upload Artifact'
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: firmware
           path: firmware-v1/firmware*.bin

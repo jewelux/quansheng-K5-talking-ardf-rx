@@ -1,3 +1,4 @@
+/* Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface; original notices retained. */
 /* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -47,6 +48,7 @@
 
 #ifdef ENABLE_MORSE
 #include "app/menu.h"
+#include "app/accessibility.h"
 #include "helper/battery.h"
 #include "external/printf/printf.h"
 #endif
@@ -86,21 +88,18 @@ void toggle_chan_scanlist(void)
 #ifdef ENABLE_MORSE
 static void MAIN_PlayModulationMorse(const ModulationMode_t modulation)
 {
-    MENU_AnnounceMorse(modulation == MODULATION_AM ? "AM" :
-                       modulation == MODULATION_USB ? "USB" : "FM");
+    (void)ACCESS_Announce(ACCESS_MODE, modulation == MODULATION_AM ? "AM" :
+                         modulation == MODULATION_USB ? "USB" : "FM", true);
 }
 
 static void MAIN_PlayFrequencyMorse(const uint32_t f)
 {
-    char text[20];
-    snprintf(text, sizeof(text), "%lu.%05lu",
-             (unsigned long)(f / 100000U), (unsigned long)(f % 100000U));
-    MENU_AnnounceMorse(text);
+    (void)ACCESS_AnnounceFrequency10Hz(f, true);
 }
 
 static void MAIN_PlayMainHelpMorse(void)
 {
-    MENU_AnnounceMorse("EXIT STATUS MENU UP DOWN");
+    (void)ACCESS_Announce(ACCESS_STATUS, "EXIT STATUS MENU UP DOWN", true);
 }
 
 static void MAIN_PlayCompactMainStatusMorse(void)
@@ -118,7 +117,7 @@ static void MAIN_PlayArdfGainMorse(void)
         snprintf(text, sizeof(text), "N%u", (unsigned)neg);
     else
         snprintf(text, sizeof(text), "%u", (unsigned)ARDF_Get_GainIndex(vfo));
-    MENU_AnnounceMorse(text);
+    (void)ACCESS_Announce(ACCESS_GAIN, text, true);
 }
 
 static void MAIN_PlayArdfStatusMorse(void)
@@ -129,7 +128,7 @@ static void MAIN_PlayArdfStatusMorse(void)
     else {
         char text[24];
         snprintf(text, sizeof(text), "F%u %ld", (unsigned)(gARDFActiveFox + 1U), (long)rest);
-        MENU_AnnounceMorse(text);
+        (void)ACCESS_Announce(ACCESS_STATUS, text, true);
     }
 }
 
@@ -140,7 +139,7 @@ static void MAIN_PlayArdfFrequencyStatus(void)
 
 static void MAIN_PlayArdfHelpMorse(void)
 {
-    MENU_AnnounceMorse("PTT SNAP EXIT MENU GAIN");
+    (void)ACCESS_Announce(ACCESS_STATUS, "PTT SNAP EXIT MENU GAIN", true);
 }
 #endif
 #endif

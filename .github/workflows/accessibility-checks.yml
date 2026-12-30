@@ -1,0 +1,89 @@
+name: Accessibility source and build checks
+
+on:
+  push:
+    branches: [ feature/accessibility-interface ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check mirrored interface source and exercise both copies
+        shell: bash
+        run: |
+          cmp firmware-v1/app/accessibility.h firmware-v3/App/app/accessibility.h
+          cmp firmware-v1/app/accessibility.c firmware-v3/App/app/accessibility.c
+          for firmware in firmware-v1 firmware-v3/App; do
+            cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -fsanitize=undefined \
+              -I "$firmware" "$firmware/app/accessibility.c" tests/test_accessibility.c \
+              -o "$RUNNER_TEMP/accessibility-test"
+            "$RUNNER_TEMP/accessibility-test"
+          done
+      - name: Verify tracked source and excluded material
+        run: |
+          python3 scripts/audit_source.py
+          python3 - <<'PY'
+          from pathlib import Path
+          report = Path("audit-output/source-inventory.md").read_text()
+          section = report.split("## Speech-related source tokens (manual review)", 1)[1]
+          assert not section.split("## Excluded binary/path checks", 1)[0].strip(), section
+          PY
+
+  firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v1, v3]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build make curl xz-utils python3-crcmod
+      - name: Install Arm GNU Toolchain 13.3.Rel1
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/arm.tar.xz" "https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.3.rel1/binrel/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz"
+          mkdir -p "$RUNNER_TEMP/arm"
+          tar -xJf "$RUNNER_TEMP/arm.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/arm"
+          echo "$RUNNER_TEMP/arm/bin" >> "$GITHUB_PATH"
+      - name: Build V1
+        if: matrix.version == 'v1'
+        working-directory: firmware-v1
+        run: make -j2 ENABLE_LTO=0 ENABLE_MORSE=1 ENABLE_PREVENT_TX=1 AUTHOR_STRING=DO9RE-LX1WJ VERSION_STRING=v0.1 LD='arm-none-eabi-gcc -Wl,-Map,firmware_uvk5_v1.map'
+      - name: Build V3
+        if: matrix.version == 'v3'
+        working-directory: firmware-v3
+        run: |
+          cmake --preset ARDF-Morse
+          cmake --build --preset ARDF-Morse
+      - name: Verify linked Morse, accessibility and ARDF functions
+        env:
+          MATRIX_VERSION: ${{ matrix.version }}
+        shell: bash
+        run: |
+          if [ "$MATRIX_VERSION" = v1 ]; then
+            elf=firmware-v1/firmware_uvk5_v1
+            map=firmware-v1/firmware_uvk5_v1.map
+          else
+            elf=firmware-v3/build/ARDF-Morse/quansheng.ARDF_Morse_RX_K5v3_K1.elf
+            map=firmware-v3/build/ARDF-Morse/quansheng.ARDF_Morse_RX_K5v3_K1.map
+          fi
+          arm-none-eabi-size "$elf"
+          arm-none-eabi-nm "$elf" > "$RUNNER_TEMP/linked-symbols.txt"
+          for symbol in ACCESS_Announce ACCESS_PlatformMorse MENU_PlayMorseString ARDF_CompassMode ARDF_PlaySnapshot; do
+            grep -qE "[[:space:]]${symbol}([[:space:]]|$)" "$RUNNER_TEMP/linked-symbols.txt"
+          done
+          if grep -Ei '([[:space:]])(SAM_|AUDIO_Sam|AUDIO_PlayVoice|AUDIO_PlaySingleVoice|gVoiceID|gVoiceBuf|DAC_Buf)' "$RUNNER_TEMP/linked-symbols.txt"; then exit 1; fi
+          python3 scripts/audit_runtime.py "$map" "$RUNNER_TEMP/arm" "$RUNNER_TEMP/runtime-evidence"
+          # Build outputs are ephemeral. No upload-artifact or release step.

@@ -10,6 +10,10 @@ An accessible 2 m / 70 cm receive-only direction-finding firmware for UV-K5 V1 (
 
 Jean (LX1WJ) initiated and maintains this project. Dennis Real (DL9CAT) provided the underlying ARDF firmware and RF gain control. Richard (DO9RE) made significant contributions to the original project, especially accessibility requirements, Morse navigation and timing improvements, acoustic direction-finding feedback and compass mode, close-range attenuation, V1/V3 adaptation, and build tooling, including AI-assisted development. His historical work is gratefully acknowledged.
 
+## Accessibility interface
+
+The engine-independent accessibility interface retains Morse as the default output and provides an optional renderer contract for independent future development. No speech engine or data is included. See [Accessibility interface](docs/ACCESSIBILITY-INTERFACE.md) for the API, interruption behaviour and integration requirements.
+
 ## Development build: V3
 
 Use the Arm GNU 13.3.Rel1 toolchain with CMake and Ninja. From firmware-v3:

@@ -1,3 +1,4 @@
+/* Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface; original notices retained. */
 /* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -24,6 +25,7 @@
 #include "app/generic.h"
 #include "app/common.h"
 #include "app/menu.h"
+#include "app/accessibility.h"
 #include "app/scanner.h"
 #include "audio.h"
 #include "board.h"
@@ -338,17 +340,66 @@ done:
 	MENU_MorseAudioTeardown();
 }
 
+/* Translate physical keys into the engine-independent interruption contract. */
+static ACCESS_Result ACCESS_ResultForKey(KEY_Code_t key)
+{
+    switch (key) {
+        case KEY_INVALID: return ACCESS_COMPLETE;
+        case KEY_UP: return ACCESS_NAV_UP;
+        case KEY_DOWN: return ACCESS_NAV_DOWN;
+        case KEY_SIDE1: return ACCESS_NAV_SIDE1;
+        case KEY_SIDE2: return ACCESS_NAV_SIDE2;
+        default: return ACCESS_CANCELLED;
+    }
+}
+
+void ACCESS_PlatformPrepare(bool wait_for_release)
+{
+    if (wait_for_release)
+        MENU_WaitForKeyReleaseBeforeMorse();
+    gMorseAbortKey = KEY_INVALID;
+}
+
+ACCESS_Result ACCESS_PlatformMorse(const ACCESS_Message *message)
+{
+    MENU_PlayMorseString(message->text);
+    return ACCESS_ResultForKey(gMorseAbortKey);
+}
+
+ACCESS_Result ACCESS_PlatformPollCancel(void)
+{
+    if (MENU_IsAbortKeyPressed())
+        return ACCESS_ResultForKey(gMorseAbortKey);
+    return ACCESS_COMPLETE;
+}
+
+void ACCESS_PlatformFinish(ACCESS_Result result)
+{
+    /* Preserve established menu interruption/re-announcement logic for
+     * the built-in renderer and future independent implementations. */
+    switch (result) {
+        case ACCESS_NAV_UP:    gMorseAbortKey = KEY_UP; break;
+        case ACCESS_NAV_DOWN:  gMorseAbortKey = KEY_DOWN; break;
+        case ACCESS_NAV_SIDE1: gMorseAbortKey = KEY_SIDE1; break;
+        case ACCESS_NAV_SIDE2: gMorseAbortKey = KEY_SIDE2; break;
+        case ACCESS_CANCELLED:
+            if (ACCESS_ResultForKey(gMorseAbortKey) != ACCESS_CANCELLED)
+                gMorseAbortKey = KEY_INVALID;
+            break;
+        default: gMorseAbortKey = KEY_INVALID; break;
+    }
+}
+
 void MENU_AnnounceMorse(const char *text)
 {
-    MENU_WaitForKeyReleaseBeforeMorse();
-    gMorseAbortKey = KEY_INVALID;
-    MENU_PlayMorseString(text);
+    /* Compatibility entry point for callers of the historical Morse API. */
+    (void)ACCESS_Announce(ACCESS_TEXT, text, true);
 }
 
 static void MENU_PlayCurrentMenuMorse(void)
 {
     const char *label = MENU_GetMorseLabel(MenuList[gMenuCursor].menu_id);
-    MENU_AnnounceMorse(label ? label : MenuList[gMenuCursor].name);
+    (void)ACCESS_Announce(ACCESS_MENU_LABEL, label ? label : MenuList[gMenuCursor].name, true);
 }
 
 static void MENU_PlayValueMorse(const uint8_t menu_id, const int32_t value)
@@ -358,14 +409,14 @@ static void MENU_PlayValueMorse(const uint8_t menu_id, const int32_t value)
     {
         case MENU_AM:
             if (value >= 0 && (unsigned)value < ARRAY_SIZE(gModulationStr))
-                MENU_AnnounceMorse(gModulationStr[value]);
+                (void)ACCESS_Announce(ACCESS_MENU_VALUE, gModulationStr[value], true);
             return;
 #ifdef ENABLE_ARDF
         case MENU_ARDF:
-            MENU_AnnounceMorse(value <= 0 ? "OFF" : value == 1 ? "ARDF" : "DF");
+            (void)ACCESS_Announce(ACCESS_MENU_VALUE, value <= 0 ? "OFF" : value == 1 ? "ARDF" : "DF", true);
             return;
         case MENU_ARDF_TIME_RESET:
-            MENU_AnnounceMorse("RESET");
+            (void)ACCESS_Announce(ACCESS_MENU_VALUE, "RESET", true);
             return;
         case MENU_ARDF_FOXDURATION:
             snprintf(text, sizeof(text), "%ld.%02ld", (long)(value / 100), (long)(value % 100));
@@ -378,7 +429,7 @@ static void MENU_PlayValueMorse(const uint8_t menu_id, const int32_t value)
             break;
         }
         case MENU_BEEP:
-            MENU_AnnounceMorse(value ? "ON" : "OFF");
+            (void)ACCESS_Announce(ACCESS_MENU_VALUE, value ? "ON" : "OFF", true);
             return;
         default:
             if (value < 0)
@@ -387,7 +438,7 @@ static void MENU_PlayValueMorse(const uint8_t menu_id, const int32_t value)
                 snprintf(text, sizeof(text), "%ld", (long)value);
             break;
     }
-    MENU_AnnounceMorse(text);
+    (void)ACCESS_Announce(ACCESS_MENU_VALUE, text, true);
 }
 
 #endif
@@ -2270,27 +2321,7 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
 
 void MENU_PlayMorseNumber(uint16_t number)
 {
-	char buf[6];
-	uint8_t pos = 0;
-
-	if (number == 0) {
-		buf[0] = '0';
-		buf[1] = '\0';
-	} else {
-		char tmp[6];
-		while (number > 0 && pos < 5) {
-			tmp[pos++] = '0' + (number % 10);
-			number /= 10;
-		}
-		for (uint8_t i = 0; i < pos; i++)
-			buf[i] = tmp[pos - 1 - i];
-		buf[pos] = '\0';
-	}
-
-	gMorseAbortKey = KEY_INVALID;
-	MENU_WaitForKeyReleaseBeforeMorse();
-	gMorseAbortKey = KEY_INVALID;
-	MENU_PlayMorseString(buf);
+    (void)ACCESS_AnnounceNumber(number, true);
 }
 
 void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)

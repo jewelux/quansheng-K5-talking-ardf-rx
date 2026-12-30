@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained.
+set -euo pipefail
+
+# ---------------------------------------------
+# Usage:
+#   ./compile-with-docker.sh [Preset] [CMake options...]
+# Examples:
+#   ./compile-with-docker.sh Custom
+#   ./compile-with-docker.sh Bandscope -DENABLE_SPECTRUM=ON
+#   ./compile-with-docker.sh Broadcast -DENABLE_FEAT_F4HWN_GAME=ON -DENABLE_NOAA=ON
+#   ./compile-with-docker.sh All
+# Default preset: "Custom"
+# ---------------------------------------------
+
+IMAGE=uvk1-uvk5v3
+PRESET=${1:-ARDF-Morse}
+shift || true  # remove preset from arguments if present
+
+# Any remaining args will be treated as CMake cache variables
+EXTRA_ARGS=("$@")
+
+# ---------------------------------------------
+# Validate preset name
+# ---------------------------------------------
+if [[ "$PRESET" != "ARDF-Morse" ]]; then
+  echo "❌ Unknown preset: '$PRESET'"
+  echo "Valid preset: ARDF-Morse"
+  exit 1
+fi
+
+# ---------------------------------------------
+# Build the Docker image (only needed once)
+# ---------------------------------------------
+if [[ "$(docker images -q $IMAGE)" == "" ]]; then
+  echo "Building Docker image..."
+  docker build -t "$IMAGE" .
+fi
+
+# ---------------------------------------------
+# Clean existing CMake cache to ensure toolchain reload
+# ---------------------------------------------
+rm -rf build
+export MSYS_NO_PATHCONV=1
+# ---------------------------------------------
+# Function to build one preset
+# ---------------------------------------------
+build_preset() {
+  local preset="$1"
+  echo ""
+  echo "=== 🚀 Building preset: ${preset} ==="
+  echo "---------------------------------------------"
+  docker run --rm \
+    -u $(id -u):$(id -g) \
+    -it -v "$PWD":/src -w /src "$IMAGE" \
+    bash -c "which arm-none-eabi-gcc && arm-none-eabi-gcc --version && \
+             cmake --preset ${preset} ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} && \
+             cmake --build --preset ${preset} -j"
+  echo "✅ Done: ${preset}"
+}
+
+# ---------------------------------------------
+# Handle 'All' preset
+# ---------------------------------------------
+if [[ "$PRESET" == "All" ]]; then
+  PRESETS=(ARDF-Morse)
+  for p in "${PRESETS[@]}"; do
+    build_preset "$p"
+  done
+  echo ""
+  echo "🎉 All presets built successfully!"
+else
+  build_preset "$PRESET"
+fi

@@ -1,0 +1,22 @@
+Quansheng K5 ARDF Morse RX
+
+Based on the open-source ARDF firmware by Dennis Real (DL9CAT), building on
+earlier Quansheng firmware work by Dual Tachyon, OneOfEleven, egzumer, fagci,
+rebezhir, armel/F4HWN and muzkr. Tunas1337/Andrej is an acknowledged historical
+reference (BSD-2-Clause; see LICENSES/BSD-2-Clause-Tunas1337.txt).
+Jean (LX1WJ) initiated and maintains this project.
+Richard (DO9RE) is gratefully credited for his past technical contributions,
+including accessibility, Morse navigation, ARDF acoustic feedback, attenuation,
+hardware adaptation and build tooling; no current maintenance role is implied.
+
+The project carries the Apache License, Version 2.0 for its own and compatible
+upstream contributions. Third-party components retain their own licenses and
+copyright notices, including ARM CMSIS (Apache-2.0), Puya/STMicroelectronics
+device support (BSD-3-Clause), Marco Paland printf (MIT), and CherryUSB
+(Apache-2.0, with separate Puya device-port notices).
+
+Firmware binaries also incorporate GCC runtime routines (GPLv3 with GCC Runtime Library Exception 3.1) and newlib-nano routines. This is separate from the source project license. Portions of the newlib stdio software were developed by the University of California, Berkeley. See LICENSES/toolchain/ and the accompanying official toolchain distribution notice.
+
+See LICENSE, LICENSES/, vendor license files, README.md and
+docs/THIRD-PARTY-NOTICES.md for details. This notice does not modify any license
+or make any independent assertion of ownership over upstream code.

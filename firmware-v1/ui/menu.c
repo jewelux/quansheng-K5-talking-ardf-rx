@@ -1,0 +1,949 @@
+/* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
+/* Copyright 2023 Dual Tachyon
+ * https://github.com/DualTachyon
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *     Unless required by applicable law or agreed to in writing, software
+ *     distributed under the License is distributed on an "AS IS" BASIS,
+ *     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *     See the License for the specific language governing permissions and
+ *     limitations under the License.
+ */
+
+#include <string.h>
+#include <stdlib.h>
+
+#include "../app/dtmf.h"
+#include "../app/menu.h"
+#include "../bitmaps.h"
+#include "../board.h"
+#include "../dcs.h"
+#include "../driver/backlight.h"
+#include "../driver/bk4819.h"
+#include "../driver/eeprom.h"
+#include "../driver/st7565.h"
+#include "../external/printf/printf.h"
+#include "../frequencies.h"
+#include "../helper/battery.h"
+#include "../misc.h"
+#include "../settings.h"
+#include "helper.h"
+#include "inputbox.h"
+#include "menu.h"
+#include "ui.h"
+#ifdef ENABLE_ARDF
+#include "app/ardf.h"
+#endif
+
+
+#ifdef ENABLE_CUSTOM_MENU_LAYOUT
+const t_menu_item MenuList[] =
+{
+//   text, menu ID
+	{"Step", MENU_STEP                },
+	{"AMFM", MENU_AM                  },
+  #ifdef ENABLE_ARDF
+	{"ARDF", MENU_ARDF                },
+	{"NumFox", MENU_ARDF_NUMFOXES       },
+	{"FoxDur", MENU_ARDF_FOXDURATION    },
+	{"ActFox", MENU_ARDF_SETFOX         },
+	{"TiRst", MENU_ARDF_TIME_RESET     },
+	{"GainRe", MENU_ARDF_GAIN_REMEMBER  },
+	{"EndSig", MENU_ARDF_CYCLE_END_BEEP },
+	{"SnpSpd", MENU_ARDF_SNAPSHOT_SPEED },
+#endif
+	{"BackLt", MENU_ABR                 },
+	{"BLMin", MENU_ABR_MIN             },
+	{"BLMax", MENU_ABR_MAX             },
+	{"Beep", MENU_BEEP                },
+#ifdef ENABLE_MORSE
+	{"Morse", MENU_MORSE_SPEED         },
+#endif
+	{"Reset", MENU_RESET               },
+	{"", 0xff                     }
+};
+
+const uint8_t FIRST_HIDDEN_MENU_ITEM = MENU_RESET;
+#else
+const t_menu_item MenuList[] =
+{
+//   text, menu ID
+	{"Step", MENU_STEP          },
+	{"RxDCS", MENU_R_DCS         },
+	{"RxCTCS", MENU_R_CTCS        },
+	{"BW W/N", MENU_W_N           },
+
+#ifdef ENABLE_ARDF
+	{"ARDF", MENU_ARDF          },
+	{"NumFox", MENU_ARDF_NUMFOXES },
+	{"FoxDur", MENU_ARDF_FOXDURATION},
+	{"ActFox", MENU_ARDF_SETFOX   },
+        {"TiRst", MENU_ARDF_TIME_RESET },
+        {"GainRe", MENU_ARDF_GAIN_REMEMBER },
+        {"EndSig", MENU_ARDF_CYCLE_END_BEEP },
+        {"SnpSpd", MENU_ARDF_SNAPSHOT_SPEED },
+#endif
+	{"Compnd", MENU_COMPAND       },
+	{"Demodu", MENU_AM            },
+	{"ScAdd1", MENU_S_ADD1        },
+	{"ScAdd2", MENU_S_ADD2        },
+	{"ChSave", MENU_MEM_CH        },
+	{"ChDele", MENU_DEL_CH        },
+	{"ChName", MENU_MEM_NAME      },
+
+	{"SList", MENU_S_LIST        },
+	{"SList1", MENU_SLIST1        },
+	{"SList2", MENU_SLIST2        },
+	{"ScnRev", MENU_SC_REV        },
+#ifdef ENABLE_NOAA
+	{"NOAA-S", MENU_NOAA_S        },
+#endif
+	{"F1Shrt", MENU_F1SHRT        },
+	{"F1Long", MENU_F1LONG        },
+	{"F2Shrt", MENU_F2SHRT        },
+	{"F2Long", MENU_F2LONG        },
+	{"M Long", MENU_MLONG         },
+
+	{"KeyLck", MENU_AUTOLK        },
+	{"BatSav", MENU_SAVE          },
+	{"Mic", MENU_MIC           },
+#ifdef ENABLE_AUDIO_BAR
+	{"MicBar", MENU_MIC_BAR       },
+#endif
+	{"ChDisp", MENU_MDF           },
+	{"POnMsg", MENU_PONMSG        },
+	{"BatTxt", MENU_BAT_TXT       },
+	{"BackLt", MENU_ABR           },
+	{"BLMin", MENU_ABR_MIN       },
+	{"BLMax", MENU_ABR_MAX       },
+	{"BltTRX", MENU_ABR_ON_TX_RX  },
+	{"Beep", MENU_BEEP          },
+#ifdef ENABLE_MORSE
+	{"Morse", MENU_MORSE_SPEED },
+#endif
+	{"STE", MENU_STE           },
+	{"RP STE", MENU_RP_STE        },
+#ifdef ENABLE_ALARM
+	{"AlarmT", MENU_AL_MOD        },
+#endif
+#ifdef ENABLE_DTMF_CALLING
+	{"ANI ID", MENU_ANI_ID        },
+	{"D Resp", MENU_D_RSP         },
+	{"D Hold", MENU_D_HOLD        },
+	{"D Decd", MENU_D_DCD         },
+	{"D List", MENU_D_LIST        },
+#endif
+#ifdef ENABLE_AM_FIX
+	{"AM Fix", MENU_AM_FIX        },
+#endif
+#ifdef ENABLE_VOX
+	{"VOX", MENU_VOX           },
+#endif
+	{"BatVol", MENU_VOL           },
+	{"RxMode", MENU_TDR           },
+	{"Sql", MENU_SQL           },
+
+	// hidden menu items from here on
+	// enabled if pressing both the PTT and upper side button at power-on
+	{"F Lock", MENU_F_LOCK        },
+	{"350 En", MENU_350EN         }, // was "350EN"
+#ifdef ENABLE_F_CAL_MENU
+	{"FrCali", MENU_F_CALI        }, // reference xtal calibration
+#endif
+	{"BatCal", MENU_BATCAL        }, // battery voltage calibration
+	{"BatTyp", MENU_BATTYP        }, // battery type 1600/2200mAh
+	{"Reset", MENU_RESET         }, // might be better to move this to the hidden menu items ?
+
+	{"", 0xff               }  // end of list - DO NOT delete or move this this
+};
+
+const uint8_t FIRST_HIDDEN_MENU_ITEM = MENU_F_LOCK;
+#endif
+
+#ifdef ENABLE_ARDF
+const char gSubMenu_ARDF[][10] =
+{
+    "OFF",
+    "ARDF",
+    "DF Simple",
+};
+
+const char gSubMenu_ARDF_Remember_Gain[][6] =
+{
+	"OFF",
+	"VFO A",
+	"VFO B",
+	"BOTH"
+};
+#endif
+
+const char gSubMenu_W_N[][7] =
+{
+	"WIDE",
+	"NARROW",
+	"U 2K5",
+	"U 1K7"
+};
+
+const char gSubMenu_OFF_ON[][4] =
+{
+	"OFF",
+	"ON"
+};
+
+const char gSubMenu_SAVE[][4] =
+{
+	"OFF",
+	"1:1",
+	"1:2",
+	"1:3",
+	"1:4"
+};
+
+const char* const gSubMenu_RXMode[] =
+{
+	"MAIN\nONLY", 		// TX and RX on main only
+	"DUAL RX\nRESPOND", // Watch both and respond
+	"CROSS\nBAND", 		// TX on main, RX on secondary
+	"MAIN TX\nDUAL RX" 	// always TX on main, but RX on both
+};
+
+
+const char gSubMenu_SC_REV[][8] =
+{
+	"TIMEOUT",
+	"CARRIER",
+	"STOP"
+};
+
+const char* const gSubMenu_MDF[] =
+{
+	"FREQ",
+	"CHANNEL\nNUMBER",
+	"NAME",
+	"NAME\n+\nFREQ"
+};
+
+#ifdef ENABLE_ALARM
+	const char gSubMenu_AL_MOD[][5] =
+	{
+		"SITE",
+		"TONE"
+	};
+#endif
+
+#ifdef ENABLE_DTMF_CALLING
+const char gSubMenu_D_RSP[][11] =
+{
+	"DO\nNOTHING",
+	"RING",
+	"REPLY",
+	"BOTH"
+};
+#endif
+
+const char gSubMenu_PONMSG[][8] =
+{
+	"FULL",
+	"MESSAGE",
+	"VOLTAGE",
+	"NONE"
+};
+
+const char gSubMenu_RESET[][4] =
+{
+	"VFO",
+	"ALL"
+};
+
+const char * const gSubMenu_F_LOCK[] =
+{
+	"DEFAULT+\n137-174\n400-470",
+	"FCC HAM\n144-148\n420-450",
+	"CE HAM\n144-146\n430-440",
+	"GB HAM\n144-148\n430-440",
+	"137-174\n400-430",
+	"137-174\n400-438",
+	"DISABLE\nALL",
+	"UNLOCK\nALL",
+};
+
+const char gSubMenu_BACKLIGHT[][7] =
+{
+	"OFF",
+	"5 sec",
+	"10 sec",
+	"20 sec",
+	"1 min",
+	"2 min",
+	"4 min",
+	"ON"
+};
+
+const char gSubMenu_RX_TX[][6] =
+{
+	"OFF",
+	"TX",
+	"RX",
+	"TX/RX"
+};
+
+const char gSubMenu_BAT_TXT[][8] =
+{
+	"NONE",
+	"VOLTAGE",
+	"PERCENT"
+};
+
+const char gSubMenu_BATTYP[][9] =
+{
+	"1600mAh",
+	"2200mAh"
+};
+
+
+
+const t_sidefunction gSubMenu_SIDEFUNCTIONS[] =
+{
+	{"NONE",			ACTION_OPT_NONE},
+#ifdef ENABLE_FLASHLIGHT
+	{"FLASH\nLIGHT",	ACTION_OPT_FLASHLIGHT},
+#endif
+	{"POWER",			ACTION_OPT_POWER},
+	{"MONITOR",			ACTION_OPT_MONITOR},
+	{"SCAN",			ACTION_OPT_SCAN},
+#ifdef ENABLE_VOX
+	{"VOX",				ACTION_OPT_VOX},
+#endif
+#ifdef ENABLE_ALARM
+	{"ALARM",			ACTION_OPT_ALARM},
+#endif
+#ifdef ENABLE_FMRADIO
+	{"FM RADIO",		ACTION_OPT_FM},
+#endif
+#ifdef ENABLE_TX1750
+	{"1750HZ",			ACTION_OPT_1750},
+#endif
+	{"LOCK\nKEYPAD",	ACTION_OPT_KEYLOCK},
+	{"SWITCH\nVFO",		ACTION_OPT_A_B},
+	{"VFO/MR",			ACTION_OPT_VFO_MR},
+	{"SWITCH\nDEMODUL",	ACTION_OPT_SWITCH_DEMODUL},
+#ifdef ENABLE_BLMIN_TMP_OFF
+	{"BLMIN\nTMP OFF",  ACTION_OPT_BLMIN_TMP_OFF}, 		//BackLight Minimum Temporay OFF
+#endif
+#ifdef ENABLE_SPECTRUM
+	{"SPECTRUM",         ACTION_OPT_SPECTRUM},
+#endif
+#ifdef ENABLE_ARDF
+	{"ARDF\noff/on",	ACTION_OPT_ARDF_ON_OFF},
+	{"ARDF\nSet\nMed.Gain",	ACTION_OPT_ARDF_GAIN_MIDDLE},
+	{"SnpSpd\n+",		ACTION_OPT_ARDF_SNAPSHOT_SPEED_UP},
+	{"SnpSpd\n-",		ACTION_OPT_ARDF_SNAPSHOT_SPEED_DOWN},
+#endif
+};
+
+const uint8_t gSubMenu_SIDEFUNCTIONS_size = ARRAY_SIZE(gSubMenu_SIDEFUNCTIONS);
+
+bool    gIsInSubMenu;
+uint8_t gMenuCursor;
+int UI_MENU_GetCurrentMenuId() {
+	if(gMenuCursor < ARRAY_SIZE(MenuList))
+		return MenuList[gMenuCursor].menu_id;
+
+	return MenuList[ARRAY_SIZE(MenuList)-1].menu_id;
+}
+
+uint8_t UI_MENU_GetMenuIdx(uint8_t id)
+{
+	for(uint8_t i = 0; i < ARRAY_SIZE(MenuList); i++)
+		if(MenuList[i].menu_id == id)
+			return i;
+	return 0;
+}
+
+int32_t gSubMenuSelection;
+
+// edit box
+char    edit_original[17]; // a copy of the text before editing so that we can easily test for changes/difference
+char    edit[17];
+int     edit_index;
+
+void UI_DisplayMenu(void)
+{
+	const unsigned int menu_list_width = 6; // max no. of characters on the menu list (left side)
+	const unsigned int menu_item_x1    = (8 * menu_list_width) + 2;
+	const unsigned int menu_item_x2    = LCD_WIDTH - 1;
+	unsigned int       i;
+	char               String[64];  // bigger cuz we can now do multi-line in one string (use '\n' char)
+
+#ifdef ENABLE_DTMF_CALLING
+	char               Contact[16];
+#endif
+
+	UI_DisplayClear();
+
+#ifndef ENABLE_CUSTOM_MENU_LAYOUT
+		// original menu layout
+	for (i = 0; i < 3; i++)
+		if (gMenuCursor > 0 || i > 0)
+			if ((gMenuListCount - 1) != gMenuCursor || i != 2)
+				UI_PrintString(MenuList[gMenuCursor + i - 1].name, 0, 0, i * 2, 8);
+
+	// invert the current menu list item pixels
+	for (i = 0; i < (8 * menu_list_width); i++)
+	{
+		gFrameBuffer[2][i] ^= 0xFF;
+		gFrameBuffer[3][i] ^= 0xFF;
+	}
+
+	// draw vertical separating dotted line
+	for (i = 0; i < 7; i++)
+		gFrameBuffer[i][(8 * menu_list_width) + 1] = 0xAA;
+
+	// draw the little sub-menu triangle marker
+	if (gIsInSubMenu)
+		memcpy(gFrameBuffer[0] + (8 * menu_list_width) + 1, BITMAP_CurrentIndicator, sizeof(BITMAP_CurrentIndicator));
+
+	// draw the menu index number/count
+	sprintf(String, "%2u.%u", 1 + gMenuCursor, gMenuListCount);
+
+	UI_PrintStringSmallNormal(String, 2, 0, 6);
+
+#else
+	{	// new menu layout .. experimental & unfinished
+		const int menu_index = gMenuCursor;  // current selected menu item
+		i = 1;
+
+		if (!gIsInSubMenu) {
+			while (i < 2)
+			{	// leading menu items - small text
+				const int k = menu_index + i - 2;
+				if (k < 0)
+					UI_PrintStringSmallNormal(MenuList[gMenuListCount + k].name, 0, 0, i);  // wrap-a-round
+				else if (k >= 0 && k < (int)gMenuListCount)
+					UI_PrintStringSmallNormal(MenuList[k].name, 0, 0, i);
+				i++;
+			}
+
+			// current menu item - keep big n fat
+			if (menu_index >= 0 && menu_index < (int)gMenuListCount)
+				UI_PrintString(MenuList[menu_index].name, 0, 0, 2, 8);
+			i++;
+
+			while (i < 4)
+			{	// trailing menu item - small text
+				const int k = menu_index + i - 2;
+				if (k >= 0 && k < (int)gMenuListCount)
+					UI_PrintStringSmallNormal(MenuList[k].name, 0, 0, 1 + i);
+				else if (k >= (int)gMenuListCount)
+					UI_PrintStringSmallNormal(MenuList[gMenuListCount - k].name, 0, 0, 1 + i);  // wrap-a-round
+				i++;
+			}
+
+			// draw the menu index number/count
+			sprintf(String, "%2u.%u", 1 + gMenuCursor, gMenuListCount);
+			UI_PrintStringSmallNormal(String, 2, 0, 6);
+		}
+		else if (menu_index >= 0 && menu_index < (int)gMenuListCount)
+		{	// current menu item
+//			strcat(String, ":");
+			UI_PrintString(MenuList[menu_index].name, 0, 0, 0, 8);
+//			UI_PrintStringSmallNormal(String, 0, 0, 0);
+		}
+	}
+#endif
+
+	// **************
+
+	memset(String, 0, sizeof(String));
+
+	bool already_printed = false;
+
+	/* Brightness is set to max in some entries of this menu. Return it to the configured brightness
+	   level the "next" time we enter here.I.e., when we move from one menu to another.
+	   It also has to be set back to max when pressing the Exit key. */
+
+	BACKLIGHT_TurnOn();
+
+	switch (UI_MENU_GetCurrentMenuId())
+	{
+		case MENU_SQL:
+			sprintf(String, "%d", gSubMenuSelection);
+			break;
+
+		case MENU_MIC:
+			{	// display the mic gain in actual dB rather than just an index number
+				const uint8_t mic = gMicGain_dB2[gSubMenuSelection];
+				sprintf(String, "+%u.%01udB", mic / 2, mic % 2);
+			}
+			break;
+
+		#ifdef ENABLE_AUDIO_BAR
+			case MENU_MIC_BAR:
+				strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+				break;
+		#endif
+
+		case MENU_STEP: {
+			uint16_t step = gStepFrequencyTable[FREQUENCY_GetStepIdxFromSortedIdx(gSubMenuSelection)];
+			sprintf(String, "%d.%02ukHz", step / 100, step % 100);
+			break;
+		}
+
+		case MENU_R_DCS:
+			if (gSubMenuSelection == 0)
+				strcpy(String, "OFF");
+			else if (gSubMenuSelection < 105)
+				sprintf(String, "D%03oN", DCS_Options[gSubMenuSelection -   1]);
+			else
+				sprintf(String, "D%03oI", DCS_Options[gSubMenuSelection - 105]);
+			break;
+
+		case MENU_R_CTCS:
+		{
+			if (gSubMenuSelection == 0)
+				strcpy(String, "OFF");
+			else
+				sprintf(String, "%u.%uHz", CTCSS_Options[gSubMenuSelection - 1] / 10, CTCSS_Options[gSubMenuSelection - 1] % 10);
+			break;
+		}
+
+		case MENU_W_N:
+			strcpy(String, gSubMenu_W_N[gSubMenuSelection]);
+			break;
+
+		#ifdef ENABLE_ARDF
+
+		case MENU_ARDF:
+			if ((unsigned int)gSubMenuSelection < ARRAY_SIZE(gSubMenu_ARDF))
+				strcpy(String, gSubMenu_ARDF[gSubMenuSelection]);
+			break;
+
+		case MENU_ARDF_NUMFOXES:
+		        if ( gSubMenuSelection != 0 )
+				sprintf(String, "%d", gSubMenuSelection);
+			else
+				sprintf(String, "No Timing");
+			break;
+
+		case MENU_ARDF_FOXDURATION:
+			if (!gIsInSubMenu || gInputBoxIndex == 0)
+			{
+				sprintf(String, "%03d.%02u", gSubMenuSelection / 100, gSubMenuSelection % 100);
+				UI_PrintString(String, menu_item_x1, menu_item_x2, 1, 8);
+			}
+			else
+			{
+				const char * ascii = INPUTBOX_GetAscii();
+				sprintf(String, "%03d.%02u", StrToUL(ascii) / 100, StrToUL(ascii) % 100 );
+				UI_PrintString(String, menu_item_x1, menu_item_x2, 1, 8);
+			}
+
+			UI_PrintString("s",  menu_item_x1, menu_item_x2, 3, 8);
+			
+			already_printed = true;
+			break;
+
+		case MENU_ARDF_SETFOX:
+			sprintf(String, "%d", gSubMenuSelection);
+			break;
+
+		case MENU_ARDF_TIME_RESET:
+			sprintf(String, "ARDF Timer\nReset");
+			break;
+
+		case MENU_ARDF_GAIN_REMEMBER:
+			strcpy(String, gSubMenu_ARDF_Remember_Gain[gSubMenuSelection]);
+			break;
+
+		case MENU_ARDF_CYCLE_END_BEEP:
+		        if ( gSubMenuSelection != 0 )
+				sprintf(String, "%d s\nHeadphone:\nUse Filter", gSubMenuSelection);
+			else
+				sprintf(String, "off");
+			break;
+
+		case MENU_ARDF_SNAPSHOT_SPEED:
+			sprintf(String, "%d", gSubMenuSelection);
+			break;
+
+		case MENU_ARDF_CLOCK_CORR:
+			sprintf(String, "%d", gSubMenuSelection);
+			break;
+
+		case MENU_ARDF_MIST_FREQ:
+			sprintf(String, "%d Hz", gSubMenuSelection*ARDF_MISTUNE_RES_HZ);
+			break;
+
+		case MENU_ARDF_MIST_GAIN_ADD_STEPS:
+			sprintf(String, "%d", gSubMenuSelection);
+			break;
+
+		#endif
+		
+		#ifdef ENABLE_VOX
+			case MENU_VOX:
+				if (gSubMenuSelection == 0)
+					strcpy(String, "OFF");
+				else
+					sprintf(String, "%d", gSubMenuSelection);
+				break;
+		#endif
+
+		case MENU_ABR:
+			strcpy(String, gSubMenu_BACKLIGHT[gSubMenuSelection]);
+			if(BACKLIGHT_GetBrightness() < 4)
+				BACKLIGHT_SetBrightness(4);
+			break;
+
+		case MENU_ABR_MIN:
+		case MENU_ABR_MAX:
+			sprintf(String, "%d", gSubMenuSelection);
+			if(gIsInSubMenu)
+				BACKLIGHT_SetBrightness(gSubMenuSelection);
+			else if(BACKLIGHT_GetBrightness() < 4)
+				BACKLIGHT_SetBrightness(4);
+			break;
+
+		case MENU_AM:
+			strcpy(String, gModulationStr[gSubMenuSelection]);
+			break;
+
+		case MENU_AUTOLK:
+			strcpy(String, (gSubMenuSelection == 0) ? "OFF" : "AUTO");
+			break;
+
+		case MENU_COMPAND:
+		case MENU_ABR_ON_TX_RX:
+			strcpy(String, gSubMenu_RX_TX[gSubMenuSelection]);
+			break;
+
+		#ifdef ENABLE_AM_FIX
+			case MENU_AM_FIX:
+		#endif
+		case MENU_BEEP:
+		case MENU_S_ADD1:
+		case MENU_S_ADD2:
+		case MENU_STE:
+#ifdef ENABLE_DTMF_CALLING
+		case MENU_D_DCD:
+#endif
+		#ifdef ENABLE_NOAA
+			case MENU_NOAA_S:
+		#endif
+		case MENU_350EN:
+			strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+			break;
+
+		case MENU_MEM_CH:
+		case MENU_DEL_CH:
+		{
+			const bool valid = RADIO_CheckValidChannel(gSubMenuSelection, false, 0);
+
+			UI_GenerateChannelStringEx(String, valid, gSubMenuSelection);
+			UI_PrintString(String, menu_item_x1, menu_item_x2, 0, 8);
+
+			if (valid && !gAskForConfirmation)
+			{	// show the frequency so that the user knows the channels frequency
+				const uint32_t frequency = SETTINGS_FetchChannelFrequency(gSubMenuSelection);
+				sprintf(String, "%u.%05u", frequency / 100000, frequency % 100000);
+				UI_PrintString(String, menu_item_x1, menu_item_x2, 4, 8);
+			}
+
+			SETTINGS_FetchChannelName(String, gSubMenuSelection);
+			UI_PrintString(String[0] ? String : "--", menu_item_x1, menu_item_x2, 2, 8);
+			already_printed = true;
+			break;
+		}
+
+		case MENU_MEM_NAME:
+		{
+			const bool valid = RADIO_CheckValidChannel(gSubMenuSelection, false, 0);
+
+			UI_GenerateChannelStringEx(String, valid, gSubMenuSelection);
+			UI_PrintString(String, menu_item_x1, menu_item_x2, 0, 8);
+
+			if (valid)
+			{
+				const uint32_t frequency = SETTINGS_FetchChannelFrequency(gSubMenuSelection);
+
+				if (!gIsInSubMenu || edit_index < 0)
+				{	// show the channel name
+					SETTINGS_FetchChannelName(String, gSubMenuSelection);
+					char *pPrintStr = String[0] ? String : "--";
+					UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 2, 8);
+				}
+				else
+				{	// show the channel name being edited
+					UI_PrintString(edit, menu_item_x1, 0, 2, 8);
+					if (edit_index < 10)
+						UI_PrintString("^", menu_item_x1 + (8 * edit_index), 0, 4, 8);  // show the cursor
+				}
+
+				if (!gAskForConfirmation)
+				{	// show the frequency so that the user knows the channels frequency
+					sprintf(String, "%u.%05u", frequency / 100000, frequency % 100000);
+					UI_PrintString(String, menu_item_x1, menu_item_x2, 4 + (gIsInSubMenu && edit_index >= 0), 8);
+				}
+			}
+
+			already_printed = true;
+			break;
+		}
+
+		case MENU_SAVE:
+			strcpy(String, gSubMenu_SAVE[gSubMenuSelection]);
+			break;
+
+		case MENU_TDR:
+			strcpy(String, gSubMenu_RXMode[gSubMenuSelection]);
+			break;
+
+
+		case MENU_MORSE_SPEED:
+			sprintf(String, "%d wpm", gSubMenuSelection);
+			break;
+
+		case MENU_SC_REV:
+			strcpy(String, gSubMenu_SC_REV[gSubMenuSelection]);
+			break;
+
+		case MENU_MDF:
+			strcpy(String, gSubMenu_MDF[gSubMenuSelection]);
+			break;
+
+		case MENU_RP_STE:
+			if (gSubMenuSelection == 0)
+				strcpy(String, "OFF");
+			else
+				sprintf(String, "%d*100ms", gSubMenuSelection);
+			break;
+
+		case MENU_S_LIST:
+			if (gSubMenuSelection < 2)
+				sprintf(String, "LIST%u", 1 + gSubMenuSelection);
+			else
+				strcpy(String, "ALL");
+			break;
+
+		#ifdef ENABLE_ALARM
+			case MENU_AL_MOD:
+				sprintf(String, gSubMenu_AL_MOD[gSubMenuSelection]);
+				break;
+		#endif
+
+#ifdef ENABLE_DTMF_CALLING
+		case MENU_ANI_ID:
+			strcpy(String, gEeprom.ANI_DTMF_ID);
+			break;
+#endif
+
+#ifdef ENABLE_DTMF_CALLING
+		case MENU_D_RSP:
+			strcpy(String, gSubMenu_D_RSP[gSubMenuSelection]);
+			break;
+
+		case MENU_D_HOLD:
+			sprintf(String, "%ds", gSubMenuSelection);
+			break;
+#endif
+
+		case MENU_BAT_TXT:
+			strcpy(String, gSubMenu_BAT_TXT[gSubMenuSelection]);
+			break;
+
+#ifdef ENABLE_DTMF_CALLING
+		case MENU_D_LIST:
+			gIsDtmfContactValid = DTMF_GetContact((int)gSubMenuSelection - 1, Contact);
+			if (!gIsDtmfContactValid)
+				strcpy(String, "NULL");
+			else
+				memcpy(String, Contact, 8);
+			break;
+#endif
+
+		case MENU_PONMSG:
+			strcpy(String, gSubMenu_PONMSG[gSubMenuSelection]);
+			break;
+
+		case MENU_VOL:
+			sprintf(String, "%u.%02uV\n%u%%",
+				gBatteryVoltageAverage / 100, gBatteryVoltageAverage % 100,
+				BATTERY_VoltsToPercent(gBatteryVoltageAverage));
+			break;
+
+		case MENU_RESET:
+			strcpy(String, gSubMenu_RESET[gSubMenuSelection]);
+			break;
+
+		case MENU_F_LOCK:
+			if(!gIsInSubMenu && gUnlockAllTxConfCnt>0 && gUnlockAllTxConfCnt<10)
+				strcpy(String, "READ\nMANUAL");
+			else
+				strcpy(String, gSubMenu_F_LOCK[gSubMenuSelection]);
+			break;
+
+		#ifdef ENABLE_F_CAL_MENU
+			case MENU_F_CALI:
+				{
+					const uint32_t value   = 22656 + gSubMenuSelection;
+					const uint32_t xtal_Hz = (0x4f0000u + value) * 5;
+
+					writeXtalFreqCal(gSubMenuSelection, false);
+
+					sprintf(String, "%d\n%u.%06u\nMHz",
+						gSubMenuSelection,
+						xtal_Hz / 1000000, xtal_Hz % 1000000);
+				}
+				break;
+		#endif
+
+		case MENU_BATCAL:
+		{
+			const uint16_t vol = (uint32_t)gBatteryVoltageAverage * gBatteryCalibration[3] / gSubMenuSelection;
+			sprintf(String, "%u.%02uV\n%u", vol / 100, vol % 100, gSubMenuSelection);
+			break;
+		}
+
+		case MENU_BATTYP:
+			strcpy(String, gSubMenu_BATTYP[gSubMenuSelection]);
+			break;
+
+		case MENU_F1SHRT:
+		case MENU_F1LONG:
+		case MENU_F2SHRT:
+		case MENU_F2LONG:
+		case MENU_MLONG:
+			strcpy(String, gSubMenu_SIDEFUNCTIONS[gSubMenuSelection].name);
+			break;
+
+	}
+
+	if (!already_printed)
+	{	// we now do multi-line text in a single string
+
+		unsigned int y;
+		unsigned int lines = 1;
+		unsigned int len   = strlen(String);
+		bool         small = false;
+
+		if (len > 0)
+		{
+			// count number of lines
+			for (i = 0; i < len; i++)
+			{
+				if (String[i] == '\n' && i < (len - 1))
+				{	// found new line char
+					lines++;
+					String[i] = 0;  // null terminate the line
+				}
+			}
+
+			if (lines > 3)
+			{	// use small text
+				small = true;
+				if (lines > 7)
+					lines = 7;
+			}
+
+			// center vertically'ish
+			if (small)
+				y = 3 - ((lines + 0) / 2);  // untested
+			else
+				y = 2 - ((lines + 0) / 2);
+
+			// draw the text lines
+			for (i = 0; i < len && lines > 0; lines--)
+			{
+				if (small)
+					UI_PrintStringSmallNormal(String + i, menu_item_x1, menu_item_x2, y);
+				else
+					UI_PrintString(String + i, menu_item_x1, menu_item_x2, y, 8);
+
+				// look for start of next line
+				while (i < len && String[i] >= 32)
+					i++;
+
+				// hop over the null term char(s)
+				while (i < len && String[i] < 32)
+					i++;
+
+				y += small ? 1 : 2;
+			}
+		}
+	}
+
+	if (UI_MENU_GetCurrentMenuId() == MENU_SLIST1 || UI_MENU_GetCurrentMenuId() == MENU_SLIST2)
+	{
+		i = (UI_MENU_GetCurrentMenuId() == MENU_SLIST1) ? 0 : 1;
+		char *pPrintStr = String;
+
+		if (gSubMenuSelection < 0) {
+			pPrintStr = "NULL";
+		} else {
+			UI_GenerateChannelStringEx(String, true, gSubMenuSelection);
+			pPrintStr = String;
+		}
+
+		// channel number
+		UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 0, 8);
+
+		SETTINGS_FetchChannelName(String, gSubMenuSelection);
+		pPrintStr = String[0] ? String : "--";
+
+		// channel name and scan-list
+		if (gSubMenuSelection < 0 || !gEeprom.SCAN_LIST_ENABLED[i]) {
+			UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 2, 8);
+		} else {
+			UI_PrintStringSmallNormal(pPrintStr, menu_item_x1, menu_item_x2, 2);
+
+			if (IS_MR_CHANNEL(gEeprom.SCANLIST_PRIORITY_CH1[i])) {
+				sprintf(String, "PRI%d:%u", 1, gEeprom.SCANLIST_PRIORITY_CH1[i] + 1);
+				UI_PrintString(String, menu_item_x1, menu_item_x2, 3, 8);
+			}
+
+			if (IS_MR_CHANNEL(gEeprom.SCANLIST_PRIORITY_CH2[i])) {
+				sprintf(String, "PRI%d:%u", 2, gEeprom.SCANLIST_PRIORITY_CH2[i] + 1);
+				UI_PrintString(String, menu_item_x1, menu_item_x2, 5, 8);
+			}
+		}
+	}
+
+	if ((UI_MENU_GetCurrentMenuId() == MENU_R_CTCS || UI_MENU_GetCurrentMenuId() == MENU_R_DCS) && gCssBackgroundScan)
+		UI_PrintString("SCAN", menu_item_x1, menu_item_x2, 4, 8);
+
+#ifdef ENABLE_DTMF_CALLING
+	if (UI_MENU_GetCurrentMenuId() == MENU_D_LIST && gIsDtmfContactValid) {
+		Contact[11] = 0;
+		memcpy(&gDTMF_ID, Contact + 8, 4);
+		sprintf(String, "ID:%4s", gDTMF_ID);
+		UI_PrintString(String, menu_item_x1, menu_item_x2, 4, 8);
+	}
+#endif
+
+	if (UI_MENU_GetCurrentMenuId() == MENU_R_CTCS ||
+	    UI_MENU_GetCurrentMenuId() == MENU_R_DCS
+#ifdef ENABLE_DTMF_CALLING
+	    || UI_MENU_GetCurrentMenuId() == MENU_D_LIST
+#endif
+	) {
+		sprintf(String, "%2d", gSubMenuSelection);
+		UI_PrintStringSmallNormal(String, 105, 0, 0);
+	}
+
+	if ((UI_MENU_GetCurrentMenuId() == MENU_RESET    ||
+	     UI_MENU_GetCurrentMenuId() == MENU_MEM_CH   ||
+	     UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME ||
+	     UI_MENU_GetCurrentMenuId() == MENU_DEL_CH) && gAskForConfirmation)
+	{	// display confirmation
+		char *pPrintStr = (gAskForConfirmation == 1) ? "SURE?" : "WAIT!";
+		UI_PrintString(pPrintStr, menu_item_x1, menu_item_x2, 5, 8);
+	}
+
+	ST7565_BlitFullScreen();
+}

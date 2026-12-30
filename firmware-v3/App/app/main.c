@@ -1,3 +1,4 @@
+/* Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface; original notices retained. */
 /* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -28,6 +29,7 @@
 #include "app/main.h"
 #ifdef ENABLE_MORSE
 #include "app/menu.h"
+#include "app/accessibility.h"
 #include "external/printf/printf.h"
 #endif
 #include "app/scanner.h"
@@ -60,11 +62,7 @@
 #ifdef ENABLE_MORSE
 static void MAIN_AnnounceFrequency(void)
 {
-    const uint32_t f = gRxVfo->freq_config_RX.Frequency;
-    char text[20];
-    snprintf(text, sizeof(text), "%lu.%05lu",
-             (unsigned long)(f / 100000U), (unsigned long)(f % 100000U));
-    MENU_AnnounceMorse(text);
+    (void)ACCESS_AnnounceFrequency10Hz(gRxVfo->freq_config_RX.Frequency, true);
 }
 #ifdef ENABLE_ARDF
 static void MAIN_AnnounceGain(void)
@@ -75,7 +73,7 @@ static void MAIN_AnnounceGain(void)
         snprintf(text, sizeof(text), "N%u", (unsigned)neg);
     else
         snprintf(text, sizeof(text), "%u", (unsigned)ARDF_Get_GainIndex(gEeprom.RX_VFO));
-    MENU_AnnounceMorse(text);
+    (void)ACCESS_Announce(ACCESS_GAIN, text, true);
 }
 #endif
 #endif

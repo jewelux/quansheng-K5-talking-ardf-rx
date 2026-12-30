@@ -1,3 +1,4 @@
+/* Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface; original notices retained. */
 /* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
 #include "app/chFrScanner.h"
 #include "audio.h"
@@ -12,16 +13,17 @@
 
 #ifdef ENABLE_MORSE
 #include "app/menu.h"
+#include "app/accessibility.h"
 #include "external/printf/printf.h"
 void COMMON_PlayChannelMorse(const uint8_t channel_save, const uint32_t frequency)
 {
-    char text[20];
-    if (IS_MR_CHANNEL(channel_save))
+    if (IS_MR_CHANNEL(channel_save)) {
+        char text[20];
         snprintf(text, sizeof(text), "C%u", (unsigned)(channel_save + 1U));
-    else
-        snprintf(text, sizeof(text), "%lu.%05lu",
-                 (unsigned long)(frequency / 100000U), (unsigned long)(frequency % 100000U));
-    MENU_AnnounceMorse(text);
+        (void)ACCESS_Announce(ACCESS_CHANNEL, text, true);
+    } else {
+        (void)ACCESS_AnnounceFrequency10Hz(frequency, true);
+    }
 }
 void COMMON_PlayCurrentVfoMorse(void)
 {
@@ -38,7 +40,7 @@ void COMMON_KeypadLockToggle()
 
         gEeprom.KEY_LOCK = !gEeprom.KEY_LOCK;
 #ifdef ENABLE_MORSE
-        MENU_AnnounceMorse(gEeprom.KEY_LOCK ? "LOCK" : "UNLOCK");
+        (void)ACCESS_Announce(ACCESS_STATUS, gEeprom.KEY_LOCK ? "LOCK" : "UNLOCK", true);
 #endif
 
         gRequestSaveSettings = true;

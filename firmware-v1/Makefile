@@ -1,3 +1,4 @@
+# Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface.
 # Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained.
 
 # compile options (see README.md for descriptions)
@@ -141,6 +142,7 @@ endif
 OBJS += app/generic.o
 OBJS += app/main.o
 OBJS += app/menu.o
+OBJS += app/accessibility.o
 ifeq ($(ENABLE_SPECTRUM), 1)
 OBJS += app/spectrum.o
 endif

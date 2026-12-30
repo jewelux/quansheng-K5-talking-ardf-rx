@@ -1,3 +1,4 @@
+# Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface.
 # Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained.
 
 add_library(App INTERFACE)
@@ -25,6 +26,7 @@ target_sources(App INTERFACE
     app/generic.c
     app/main.c
     app/menu.c
+    app/accessibility.c
     app/scanner.c
     audio.c
     bitmaps.c

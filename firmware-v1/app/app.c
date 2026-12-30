@@ -1,3 +1,4 @@
+/* Modified by the LX1WJ project, 2026-12-30: independent accessibility output interface; original notices retained. */
 /* Modified by the LX1WJ project, 2026-12-30: Morse-only ARDF remediation; original notices retained. */
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -40,6 +41,7 @@
 #include "app/generic.h"
 #include "app/main.h"
 #include "app/menu.h"
+#include "app/accessibility.h"
 #include "app/scanner.h"
 #ifdef ENABLE_UART
 	#include "app/uart.h"
@@ -1539,11 +1541,11 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 #ifdef ENABLE_MORSE
 		gMorseAbortKey = KEY_INVALID;
 		if (gARDFUpDownMode == ARDF_UPDOWN_SQUELCH)
-			MENU_PlayMorseString("S");
+			(void)ACCESS_Announce(ACCESS_MODE, "S", false);
 		else if (gARDFUpDownMode == ARDF_UPDOWN_FREQ)
-			MENU_PlayMorseString("F");
+			(void)ACCESS_Announce(ACCESS_MODE, "F", false);
 		else
-			MENU_PlayMorseString("G");
+			(void)ACCESS_Announce(ACCESS_MODE, "G", false);
 #else
 		gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
 #endif

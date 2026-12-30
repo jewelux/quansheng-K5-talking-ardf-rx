@@ -8,7 +8,7 @@ An accessible 2 m / 70 cm receive-only direction-finding firmware for UV-K5 V1 (
 
 ## Credits and collaboration history
 
-Jean (LX1WJ) initiated and maintains this project. Dennis Real (DL9CAT) provided the underlying ARDF firmware and RF gain control. Richard (DO9RE) made significant contributions to the original project, especially accessibility requirements, Morse navigation and timing improvements, acoustic direction-finding feedback and compass mode, close-range attenuation, V1/V3 adaptation, and build tooling, including AI-assisted development. His historical work is gratefully acknowledged. The original Morse and snapshot implementations were already present before that collaboration. This acknowledgement credits past contributions; it does not imply a current collaboration or a maintenance role.
+Jean (LX1WJ) initiated and maintains this project. Dennis Real (DL9CAT) provided the underlying ARDF firmware and RF gain control. Richard (DO9RE) made significant contributions to the original project, especially accessibility requirements, Morse navigation and timing improvements, acoustic direction-finding feedback and compass mode, close-range attenuation, V1/V3 adaptation, and build tooling, including AI-assisted development. His historical work is gratefully acknowledged.
 
 ## Development build: V3
 
